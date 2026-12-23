@@ -9,7 +9,9 @@ concentration, one heroic sweat drop — pours a thin stream of steamed milk
 from a steel pitcher into an oversized cup, landing a cream paw-print in the
 caramel latte art. Pendant lamps, a chalk menu board, a shelf of cups, a sunny
 window, and one croissant making a break for the counter edge complete the
-warm cafe scene.
+warm cafe scene. The joke lands in the details: the milk stream finishes a
+paw-print (one pad, four toes) in the foam, while the croissant on its plate
+sprouts motion lines as if sliding away from being served next.
 
 The picture is drawn entirely in code: flat vector-style shapes (ellipses,
 polygons, arcs, bezier steam curls) rendered on a 2x supersampled canvas and
