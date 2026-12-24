@@ -4,14 +4,13 @@
 [![rank](https://make.fun/badge/u-anhtan7d123-shiba-barista-latte-art-sprint-ef81c17f/qingwaUU/shiba-barista-pawfect-pour-dec23/rank.svg)](https://make.fun/bounty/u-anhtan7d123-shiba-barista-latte-art-sprint-ef81c17f/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-anhtan7d123-shiba-barista-latte-art-sprint-ef81c17f)
 [![reward](https://make.fun/badge/u-anhtan7d123-shiba-barista-latte-art-sprint-ef81c17f/qingwaUU/shiba-barista-pawfect-pour-dec23/reward.svg)](https://make.fun/bounty/u-anhtan7d123-shiba-barista-latte-art-sprint-ef81c17f?utm_source=github&utm_medium=readme&utm_campaign=u-anhtan7d123-shiba-barista-latte-art-sprint-ef81c17f)
 
-A focused Shiba Inu barista — teal apron, little visor cap, tongue tip of
-concentration, one heroic sweat drop — pours a thin stream of steamed milk
-from a steel pitcher into an oversized cup, landing a cream paw-print in the
-caramel latte art. Pendant lamps, a chalk menu board, a shelf of cups, a sunny
-window, and one croissant making a break for the counter edge complete the
-warm cafe scene. The joke lands in the details: the milk stream finishes a
-paw-print (one pad, four toes) in the foam, while the croissant on its plate
-sprouts motion lines as if sliding away from being served next.
+The night-shift regular: under a huge full moon, a focused Shiba Inu barista
+— teal apron, crescent-badge cap, red neckerchief — pours a thin stream of
+steamed milk from a steel pitcher into an oversized deep-blue cup, landing a
+cream crescent moon and stars in the caramel latte art. On the windowsill the
+customer waits: a wide-eyed owl holding out its own tiny empty cup, because
+staying up all night takes caffeine. Indigo night, amber lamplight, rooftops
+with lit windows and a hanging crescent sign complete the midnight cafe.
 
 The picture is drawn entirely in code: flat vector-style shapes (ellipses,
 polygons, arcs, bezier steam curls) rendered on a 2x supersampled canvas and
