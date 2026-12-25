@@ -4,13 +4,13 @@
 [![rank](https://make.fun/badge/u-anhtan7d123-shiba-barista-latte-art-sprint-ef81c17f/qingwaUU/shiba-barista-pawfect-pour-dec23/rank.svg)](https://make.fun/bounty/u-anhtan7d123-shiba-barista-latte-art-sprint-ef81c17f/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-anhtan7d123-shiba-barista-latte-art-sprint-ef81c17f)
 [![reward](https://make.fun/badge/u-anhtan7d123-shiba-barista-latte-art-sprint-ef81c17f/qingwaUU/shiba-barista-pawfect-pour-dec23/reward.svg)](https://make.fun/bounty/u-anhtan7d123-shiba-barista-latte-art-sprint-ef81c17f?utm_source=github&utm_medium=readme&utm_campaign=u-anhtan7d123-shiba-barista-latte-art-sprint-ef81c17f)
 
-The night-shift regular: under a huge full moon, a focused Shiba Inu barista
-— teal apron, crescent-badge cap, red neckerchief — pours a thin stream of
-steamed milk from a steel pitcher into an oversized deep-blue cup, landing a
-cream crescent moon and stars in the caramel latte art. On the windowsill the
-customer waits: a wide-eyed owl holding out its own tiny empty cup, because
-staying up all night takes caffeine. Indigo night, amber lamplight, rooftops
-with lit windows and a hanging crescent sign complete the midnight cafe.
+The Serious Foam Inspector: a huge, focused Shiba Inu barista — teal apron,
+red neckerchief, round glasses, paw name tag — leans over an oversized
+ceramic cup in a bright morning cafe and pours a thick stream of steamed
+milk from a steel pitcher, landing a bold cream heart in the latte art.
+Eyes locked on the pour, tongue tip out in concentration, one foam bubble
+balances unnoticed on the tip of its nose. One clear moment, drawn big and
+bold so the breed, the pour and the heart read at a glance.
 
 The picture is drawn entirely in code: flat vector-style shapes (ellipses,
 polygons, arcs, bezier steam curls) rendered on a 2x supersampled canvas and

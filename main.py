@@ -1,107 +1,68 @@
 #!/usr/bin/env python3
-"""Shiba Barista Latte Art Sprint - the night-shift regular.
+"""The Serious Foam Inspector.
 
-A midnight cafe in flat vector style, drawn with nothing but the
-Python standard library.  Shapes are rendered on a 2x supersampled
-canvas and box-downsampled to 1024x1024 for smooth anti-aliased
-edges; the PNG is encoded by hand (zlib + struct).
+A huge, focused Shiba Inu barista pours a thick stream of steamed milk
+into an oversized ceramic cup, landing a bold cream heart in the latte
+art -- while one foam bubble balances, unnoticed, on the tip of its nose.
+Bright warm morning cafe, bold flat shapes, dark outlines.
 
-Scene: under a huge full moon, a focused Shiba barista pours a
-cream crescent moon and stars into a deep-blue cup, while the
-wide-eyed owl who ordered it - the night-shift regular who needs
-caffeine to stay up all night - waits on the windowsill with its
-own tiny empty cup.
+Pure Python standard library: shapes are rasterised on a 2x supersampled
+canvas, box-downsampled for anti-aliased edges, and written with a
+hand-rolled PNG encoder (zlib + struct). No Pillow, no image assets.
 """
-
 import math
 import os
-import random
 import struct
 import sys
 import zlib
 
-SIZE = 1024
+W = H = 1024
 SS = 2
-W = SIZE * SS
-H = SIZE * SS
+SW, SH = W * SS, H * SS
+buf = bytearray(SW * SH * 3)
 
-# ---------------------------------------------------------------- palette
-NIGHT_TOP = (16, 20, 58)
-NIGHT_BOT = (42, 48, 104)
-NIGHT_DEEP = (12, 14, 44)
-MOON = (250, 238, 196)
-MOON_SHADE = (232, 214, 164)
-STAR = (255, 246, 214)
-AMBER = (255, 190, 96)
-ORANGE = (233, 128, 48)
-ORANGE_DARK = (196, 94, 30)
-ORANGE_LIGHT = (248, 170, 92)
-CREAM_FUR = (255, 244, 222)
-PINK = (248, 168, 168)
-INK = (46, 32, 34)
-WHITE = (255, 253, 248)
-TEAL_DARK = (18, 82, 88)
-TEAL = (26, 122, 126)
-TEAL_LIGHT = (72, 168, 164)
-SHIRT = (250, 240, 218)
-WOOD_TOP = (122, 78, 48)
-WOOD_FRONT = (92, 56, 36)
-WOOD_DARK = (66, 40, 28)
-STEEL = (198, 208, 218)
-STEEL_DARK = (132, 148, 164)
-STEEL_LIGHT = (236, 242, 248)
-COFFEE = (128, 70, 32)
-COFFEE_DARK = (94, 48, 22)
-CREMA = (188, 124, 66)
-CUP_BLUE = (38, 74, 158)
-CUP_BLUE_DARK = (26, 52, 118)
-CUP_BLUE_LIGHT = (84, 126, 204)
-OWL_BROWN = (128, 92, 66)
-OWL_DARK = (96, 66, 46)
-OWL_BELLY = (240, 220, 184)
-SHADOW = (10, 10, 34)
-
-pixels = bytearray(W * H * 3)
+CREAM = (255, 243, 222); PEACH = (255, 214, 170); WALL = (255, 228, 196)
+WALL_D = (248, 205, 158); WOOD = (166, 106, 62); WOOD_D = (128, 76, 42)
+INK = (74, 44, 28); FUR = (232, 154, 74); FUR_D = (205, 122, 52)
+FUR_L = (250, 226, 188); PINK = (244, 150, 140); TEAL = (28, 138, 140)
+TEAL_D = (18, 104, 110); RED = (214, 64, 52); STEEL = (196, 206, 214)
+STEEL_D = (140, 154, 166); COFFEE = (146, 84, 44); COFFEE_D = (110, 60, 30)
+FOAM = (255, 250, 238); GOLD = (246, 190, 84); LEAF = (96, 160, 92)
+SKY = (176, 224, 240); WHITE = (255, 255, 255)
 
 
-def _blend_row(y, x0, x1, col, alpha):
-    if x1 <= x0 or y < 0 or y >= H:
+def _row(y, x0, x1, col, alpha):
+    if y < 0 or y >= SH:
         return
-    x0 = max(0, x0)
-    x1 = min(W, x1)
-    if x1 <= x0:
+    x0 = max(0, x0); x1 = min(SW - 1, x1)
+    if x1 < x0:
         return
-    base = (y * W + x0) * 3
-    if alpha >= 255:
-        pixels[base:base + (x1 - x0) * 3] = bytes(col) * (x1 - x0)
-        return
-    inv = 255 - alpha
     r, g, b = col
-    i = base
-    for _ in range(x0, x1):
-        pixels[i] = (r * alpha + pixels[i] * inv) // 255
-        pixels[i + 1] = (g * alpha + pixels[i + 1] * inv) // 255
-        pixels[i + 2] = (b * alpha + pixels[i + 2] * inv) // 255
-        i += 3
+    base = (y * SW + x0) * 3
+    if alpha >= 255:
+        seg = bytes((r, g, b)) * (x1 - x0 + 1)
+        buf[base:base + len(seg)] = seg
+    else:
+        a = alpha / 255.0; ia = 1.0 - a
+        for i in range(base, base + (x1 - x0 + 1) * 3, 3):
+            buf[i] = int(r * a + buf[i] * ia)
+            buf[i + 1] = int(g * a + buf[i + 1] * ia)
+            buf[i + 2] = int(b * a + buf[i + 2] * ia)
 
 
-def fill_rect(x, y, w, h, col, alpha=255):
-    x0, y0 = int(x * SS), int(y * SS)
-    x1, y1 = int((x + w) * SS), int((y + h) * SS)
-    for yy in range(max(0, y0), min(H, y1)):
-        _blend_row(yy, x0, x1, col, alpha)
+def rect(x, y, w, h, col, alpha=255):
+    for yy in range(int(y * SS), int((y + h) * SS)):
+        _row(yy, int(x * SS), int((x + w) * SS) - 1, col, alpha)
 
 
 def ellipse(cx, cy, rx, ry, col, alpha=255):
     cx, cy, rx, ry = cx * SS, cy * SS, rx * SS, ry * SS
-    y0 = max(0, int(cy - ry))
-    y1 = min(H - 1, int(cy + ry))
-    for yy in range(y0, y1 + 1):
-        dy = (yy + 0.5 - cy) / ry
-        if dy <= -1.0 or dy >= 1.0:
+    for yy in range(int(cy - ry), int(cy + ry) + 1):
+        t = (yy - cy) / ry if ry else 0
+        if abs(t) > 1:
             continue
-        dx = rx * math.sqrt(1.0 - dy * dy)
-        _blend_row(yy, int(cx - dx), int(cx + dx), col, alpha)
+        dx = rx * math.sqrt(1 - t * t)
+        _row(yy, int(cx - dx), int(cx + dx), col, alpha)
 
 
 def circle(cx, cy, r, col, alpha=255):
@@ -111,366 +72,345 @@ def circle(cx, cy, r, col, alpha=255):
 def polygon(points, col, alpha=255):
     pts = [(x * SS, y * SS) for x, y in points]
     ys = [p[1] for p in pts]
-    y0 = max(0, int(min(ys)))
-    y1 = min(H - 1, int(max(ys)))
-    n = len(pts)
-    for yy in range(y0, y1 + 1):
-        yc = yy + 0.5
+    for yy in range(int(min(ys)), int(max(ys)) + 1):
         nodes = []
-        for i in range(n):
-            x_a, y_a = pts[i]
-            x_b, y_b = pts[(i + 1) % n]
-            if (y_a <= yc < y_b) or (y_b <= yc < y_a):
-                nodes.append(x_a + (yc - y_a) / (y_b - y_a) * (x_b - x_a))
+        for i in range(len(pts)):
+            x1, y1 = pts[i]; x2, y2 = pts[(i + 1) % len(pts)]
+            if (y1 <= yy < y2) or (y2 <= yy < y1):
+                nodes.append(x1 + (yy - y1) * (x2 - x1) / (y2 - y1))
         nodes.sort()
         for i in range(0, len(nodes) - 1, 2):
-            _blend_row(yy, int(nodes[i]), int(nodes[i + 1]), col, alpha)
+            _row(yy, int(nodes[i]), int(nodes[i + 1]), col, alpha)
 
 
 def rrect(x, y, w, h, r, col, alpha=255):
-    fill_rect(x + r, y, w - 2 * r, h, col, alpha)
-    fill_rect(x, y + r, w, h - 2 * r, col, alpha)
+    rect(x + r, y, w - 2 * r, h, col, alpha)
+    rect(x, y + r, w, h - 2 * r, col, alpha)
     for cx, cy in ((x + r, y + r), (x + w - r, y + r),
                    (x + r, y + h - r), (x + w - r, y + h - r)):
         circle(cx, cy, r, col, alpha)
 
 
 def line(x1, y1, x2, y2, width, col, alpha=255):
-    dx, dy = x2 - x1, y2 - y1
-    length = math.hypot(dx, dy) or 1.0
-    nx, ny = -dy / length * width / 2.0, dx / length * width / 2.0
-    polygon([(x1 + nx, y1 + ny), (x2 + nx, y2 + ny),
-             (x2 - nx, y2 - ny), (x1 - nx, y1 - ny)], col, alpha)
-    circle(x1, y1, width / 2.0, col, alpha)
-    circle(x2, y2, width / 2.0, col, alpha)
+    steps = max(2, int(math.hypot(x2 - x1, y2 - y1) * SS))
+    for i in range(steps + 1):
+        t = i / steps
+        circle(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, width / 2, col, alpha)
 
 
 def polyline(points, width, col, alpha=255):
-    for (x1, y1), (x2, y2) in zip(points, points[1:]):
-        line(x1, y1, x2, y2, width, col, alpha)
+    for a, b in zip(points, points[1:]):
+        line(a[0], a[1], b[0], b[1], width, col, alpha)
 
 
-def bezier(p0, p1, p2, p3, width, col, alpha=255, steps=42):
-    pts = []
-    for i in range(steps + 1):
-        t = i / steps
-        u = 1.0 - t
-        x = (u ** 3 * p0[0] + 3 * u * u * t * p1[0]
-             + 3 * u * t * t * p2[0] + t ** 3 * p3[0])
-        y = (u ** 3 * p0[1] + 3 * u * u * t * p1[1]
-             + 3 * u * t * t * p2[1] + t ** 3 * p3[1])
-        pts.append((x, y))
-    polyline(pts, width, col, alpha)
+def bezier(p0, p1, p2, p3, width, col, alpha=255, steps=48):
+    prev = p0
+    for i in range(1, steps + 1):
+        t = i / steps; u = 1 - t
+        x = u**3*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t**3*p3[0]
+        y = u**3*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t**3*p3[1]
+        line(prev[0], prev[1], x, y, width, col, alpha)
+        prev = (x, y)
 
 
-def arc(cx, cy, rx, ry, a0, a1, width, col, alpha=255, steps=56):
-    pts = []
+def arc(cx, cy, rx, ry, a0, a1, width, col, alpha=255, steps=64):
+    prev = None
     for i in range(steps + 1):
         a = math.radians(a0 + (a1 - a0) * i / steps)
-        pts.append((cx + rx * math.cos(a), cy + ry * math.sin(a)))
-    polyline(pts, width, col, alpha)
+        p = (cx + rx * math.cos(a), cy + ry * math.sin(a))
+        if prev:
+            line(prev[0], prev[1], p[0], p[1], width, col, alpha)
+        prev = p
+
+
+def heart(cx, cy, s, col, alpha=255):
+    pts = []
+    for i in range(73):
+        t = 2 * math.pi * i / 72
+        x = 16 * math.sin(t) ** 3
+        y = 13*math.cos(t) - 5*math.cos(2*t) - 2*math.cos(3*t) - math.cos(4*t)
+        pts.append((cx + x * s / 16, cy - y * s / 16))
+    polygon(pts, col, alpha)
+
+
+def paw(cx, cy, s, col, alpha=255):
+    ellipse(cx, cy + 8*s, 15*s, 12*s, col, alpha)
+    for dx, dy in ((-17, -6), (-6, -13), (6, -13), (17, -6)):
+        ellipse(cx + dx*s, cy + dy*s, 6*s, 8*s, col, alpha)
 
 
 def sparkle(cx, cy, r, col, alpha=255):
-    """A four-point star: two slim diamonds crossed."""
-    polygon([(cx, cy - r), (cx + r * 0.22, cy), (cx, cy + r),
-             (cx - r * 0.22, cy)], col, alpha)
-    polygon([(cx - r, cy), (cx, cy - r * 0.22), (cx + r, cy),
-             (cx, cy + r * 0.22)], col, alpha)
+    polygon([(cx, cy-r), (cx+r*0.22, cy-r*0.22), (cx+r, cy),
+             (cx+r*0.22, cy+r*0.22), (cx, cy+r), (cx-r*0.22, cy+r*0.22),
+             (cx-r, cy), (cx-r*0.22, cy-r*0.22)], col, alpha)
 
 
-def paw_print(cx, cy, scale, col, alpha=255):
-    ellipse(cx, cy + 16 * scale, 30 * scale, 23 * scale, col, alpha)
-    for dx, dy, r in ((-40, -12, 12), (-15, -26, 13),
-                      (13, -27, 13), (39, -13, 12)):
-        ellipse(cx + dx * scale, cy + dy * scale,
-                r * scale, (r + 4) * scale, col, alpha)
+def heart_flat(cx, cy, sx, sy, col, alpha=255):
+    pts = []
+    for i in range(73):
+        t = 2 * math.pi * i / 72
+        x = 16 * math.sin(t) ** 3
+        y = 13*math.cos(t) - 5*math.cos(2*t) - 2*math.cos(3*t) - math.cos(4*t)
+        pts.append((cx + x * sx / 16, cy - y * sy / 16))
+    polygon(pts, col, alpha)
 
 
 # ------------------------------------------------------------------- scene
 def draw_background():
-    for yy in range(H):
-        t = yy / H
-        col = tuple(int(NIGHT_TOP[i] + (NIGHT_BOT[i] - NIGHT_TOP[i]) * t)
-                    for i in range(3))
-        _blend_row(yy, 0, W, col, 255)
-    rng = random.Random(20261224)
-    for _ in range(150):
-        x, y = rng.uniform(0, SIZE), rng.uniform(0, 620)
-        r = rng.uniform(1.2, 3.2)
-        circle(x, y, r, STAR, rng.randint(90, 230))
-    for x, y, r in ((120, 120, 16), (520, 84, 12), (250, 300, 10),
-                    (70, 470, 12), (560, 300, 9)):
-        sparkle(x, y, r, STAR, 210)
-
-    # Arched moon window, right side.
-    rrect(596, 48, 392, 492, 150, WOOD_DARK)
-    rrect(612, 64, 360, 460, 138, (30, 38, 96))
-    circle(812, 216, 128, MOON_SHADE, 70)          # halo
-    circle(812, 216, 108, MOON)
-    for cx, cy, r in ((772, 178, 20), (846, 252, 26), (800, 282, 13),
-                      (868, 168, 12)):
-        circle(cx, cy, r, MOON_SHADE, 150)
-    # Rooftop silhouette with lit windows along the window base.
-    polygon([(612, 524), (612, 452), (700, 452), (724, 420),
-             (800, 420), (824, 452), (972, 452), (972, 524)], NIGHT_DEEP)
-    for x, y in ((648, 474), (690, 492), (756, 448), (796, 470),
-                 (866, 478), (920, 490), (880, 500)):
-        fill_rect(x, y, 15, 19, AMBER, 235)
-    fill_rect(784, 64, 14, 460, WOOD_DARK)          # mullions
-    fill_rect(612, 330, 360, 13, WOOD_DARK)
-    fill_rect(580, 524, 424, 20, WOOD_TOP)          # sill
-    fill_rect(580, 524, 424, 6, WOOD_DARK)
-
-    # Hanging amber lamp, top left, with a warm pool of light.
-    circle(150, 168, 150, AMBER, 20)
-    circle(150, 168, 96, AMBER, 26)
-    fill_rect(147, 0, 6, 96, INK)
-    polygon([(88, 176), (212, 176), (176, 96), (124, 96)], TEAL_DARK)
-    ellipse(150, 176, 62, 14, TEAL)
-    circle(150, 186, 20, (255, 226, 150))
-
-    # Round hanging sign with a crescent, left of the window.
-    line(508, 0, 508, 74, 5, INK)
-    circle(508, 138, 66, WOOD_DARK)
-    circle(508, 138, 56, TEAL_DARK)
-    circle(492, 138, 34, MOON)
-    circle(512, 128, 30, TEAL_DARK)
-    sparkle(540, 112, 13, STAR)
-    sparkle(532, 168, 9, STAR, 220)
+    rect(0, 0, W, H, WALL)
+    for i in range(24):  # soft warm vertical gradient
+        rect(0, i * 32, W, 32, PEACH, alpha=int(90 * (1 - i / 24)))
+    # big peach arch framing the barista
+    ellipse(420, 430, 360, 400, (255, 196, 148))
+    ellipse(420, 430, 330, 372, (255, 222, 182))
+    # arched window, top right, morning sun
+    rrect(788, 56, 196, 300, 90, INK)
+    rrect(798, 66, 176, 280, 82, SKY)
+    circle(918, 150, 42, GOLD)
+    ellipse(852, 196, 52, 22, WHITE, 220)
+    ellipse(892, 182, 40, 18, WHITE, 220)
+    line(886, 66, 886, 346, 10, INK)
+    line(798, 212, 974, 212, 10, INK)
+    # shelf with cups, top left
+    rect(44, 238, 250, 16, WOOD_D)
+    for i, c in enumerate((TEAL, RED, GOLD)):
+        x = 66 + i * 78
+        rrect(x, 188, 54, 50, 10, c)
+        arc(x + 58, 212, 16, 15, -80, 80, 8, c)
+        ellipse(x + 27, 190, 27, 7, COFFEE)
+    # hanging lamps
+    for x in (150, 700):
+        line(x, 0, x, 74, 6, INK)
+        polygon([(x - 52, 128), (x + 52, 128), (x + 26, 72), (x - 26, 72)], TEAL_D)
+        circle(x, 134, 17, GOLD)
+        circle(x, 134, 34, GOLD, 60)
+    # menu board
+    rrect(52, 330, 150, 196, 14, INK)
+    rrect(62, 340, 130, 176, 10, (64, 84, 78))
+    heart(127, 392, 26, FOAM)
+    for i, wdt in enumerate((86, 64, 92, 52)):
+        rrect(84, 438 + i * 20, wdt, 8, 4, FOAM, 200)
+    # plant, right edge
+    polygon([(946, 560), (1010, 560), (998, 640), (958, 640)], RED)
+    for dx, dy, r in ((-26, -46, 34), (6, -74, 40), (36, -40, 32), (0, -30, 36)):
+        ellipse(978 + dx, 560 + dy, r, r * 0.72, LEAF)
+    sparkle(742, 150, 20, GOLD)
+    sparkle(96, 110, 16, GOLD)
+    sparkle(958, 700, 18, GOLD)
 
 
-def draw_shiba():
-    # Curled tail peeking out on the left.
-    arc(150, 700, 92, 92, 40, 330, 58, ORANGE)
-    arc(150, 700, 92, 92, 40, 200, 58, ORANGE_LIGHT, 120)
-    arc(150, 700, 92, 92, 250, 330, 58, CREAM_FUR, 200)
-    circle(196, 632, 34, CREAM_FUR)
+def draw_tail_and_body():
+    # curled shiba tail, left side -- the breed signature
+    circle(192, 700, 86, INK)
+    circle(192, 700, 78, FUR)
+    ellipse(216, 664, 44, 36, FUR_L)
+    arc(216, 672, 32, 28, 190, 500, 13, FUR_D)
+    # torso
+    polygon([(238, 1024), (262, 600), (340, 520), (540, 520),
+             (622, 600), (648, 1024)], INK)
+    polygon([(252, 1024), (276, 606), (348, 534), (534, 534),
+             (608, 606), (634, 1024)], FUR)
+    ellipse(443, 800, 150, 230, FUR_L)          # cream chest
+    # apron
+    polygon([(318, 1024), (336, 640), (386, 566), (500, 566),
+             (552, 640), (570, 1024)], INK)
+    polygon([(330, 1024), (347, 646), (392, 578), (494, 578),
+             (541, 646), (558, 1024)], TEAL)
+    line(392, 578, 366, 500, 20, TEAL_D)        # straps
+    line(494, 578, 520, 500, 20, TEAL_D)
+    rect(330, 742, 228, 20, TEAL_D)             # waist band
+    rrect(352, 812, 92, 72, 14, TEAL_D)         # pocket
+    circle(398, 806, 26, (222, 172, 104))       # biscuit peeking out
+    for dx, dy in ((-10, -6), (8, 2), (-2, 12)):
+        circle(398 + dx, 806 + dy, 4, COFFEE_D)
+    # paw name tag
+    rrect(352, 648, 62, 44, 10, FOAM)
+    paw(383, 670, 0.85, RED)
+    # red neckerchief
+    polygon([(352, 520), (534, 520), (443, 648)], INK)
+    polygon([(364, 524), (522, 524), (443, 632)], RED)
+    circle(443, 540, 20, (178, 44, 36))
 
-    # Torso: cream shirt, teal apron over it.
-    ellipse(352, 720, 212, 208, SHIRT)
-    ellipse(352, 748, 168, 176, ORANGE, 90)
-    line(282, 640, 322, 548, 22, TEAL_DARK)         # apron straps
-    line(428, 640, 392, 548, 22, TEAL_DARK)
-    polygon([(252, 624), (458, 624), (492, 856), (218, 856)], TEAL)
-    polygon([(252, 624), (458, 624), (466, 676), (244, 676)], TEAL_LIGHT)
-    polygon([(420, 624), (458, 624), (492, 856), (452, 856)],
-             TEAL_DARK, 130)                        # apron side shade
-    rrect(306, 724, 96, 64, 12, TEAL_DARK)          # pocket
-    rrect(306, 724, 96, 17, 8, TEAL_LIGHT)
-    paw_print(424, 660, 0.34, CREAM_FUR)
-    # Red neckerchief knot at the throat.
-    polygon([(318, 540), (396, 540), (357, 612)], (206, 72, 58))
-    circle(357, 546, 17, (176, 52, 42))
 
-    # Ears, tucked behind the head.
-    polygon([(196, 300), (216, 118), (338, 222)], ORANGE_DARK)
-    polygon([(498, 300), (478, 118), (360, 222)], ORANGE_DARK)
-    polygon([(226, 272), (238, 164), (310, 228)], PINK)
-    polygon([(468, 272), (456, 164), (386, 228)], PINK)
-
-    # Head: orange crown, cream cheeks and muzzle.
-    ellipse(348, 382, 204, 186, ORANGE)
-    ellipse(348, 382, 204, 186, ORANGE_LIGHT, 40)
-    ellipse(252, 462, 100, 96, CREAM_FUR)
-    ellipse(446, 462, 100, 96, CREAM_FUR)
-    ellipse(360, 486, 118, 88, CREAM_FUR)
-    ellipse(348, 282, 128, 70, ORANGE_LIGHT)        # forehead sheen
-    ellipse(516, 420, 46, 130, ORANGE_DARK, 70)     # moon-side shade
-
-    # Barista cap band with a crescent badge.
-    arc(348, 332, 186, 138, 196, 344, 38, TEAL_DARK)
-    ellipse(348, 244, 98, 32, TEAL_DARK)
-    ellipse(348, 280, 136, 18, TEAL)
-    circle(340, 240, 17, MOON)
-    circle(350, 234, 15, TEAL_DARK)
-
-    # Cream brow dots, then brows angled in concentration.
-    ellipse(272, 356, 22, 13, CREAM_FUR)
-    ellipse(438, 356, 22, 13, CREAM_FUR)
-    line(240, 374, 310, 390, 14, ORANGE_DARK)
-    line(470, 374, 400, 390, 14, ORANGE_DARK)
-    # Eyes locked down-right on the cup.
-    for cx in (278, 434):
-        ellipse(cx, 422, 29, 34, WHITE)
-        ellipse(cx + 11, 436, 18, 22, INK)
-        circle(cx + 17, 427, 6, WHITE)
-    # Nose, small serious mouth, blush.
-    ellipse(366, 484, 36, 25, INK)
-    ellipse(353, 476, 12, 7, (130, 108, 104))
-    line(366, 507, 366, 528, 8, INK)
-    arc(342, 522, 26, 19, 15, 150, 8, INK)
-    arc(390, 522, 26, 19, 30, 165, 8, INK)
-    ellipse(222, 500, 32, 17, PINK, 140)
-    ellipse(492, 500, 32, 17, PINK, 140)
+def draw_head():
+    # ears, tall and unmistakable
+    for sgn in (-1, 1):
+        bx = 443 + sgn * 150
+        polygon([(bx - 86, 300), (bx + sgn * 26, 66), (bx + 92, 268)], INK)
+        polygon([(bx - 72, 292), (bx + sgn * 24, 88), (bx + 78, 262)], FUR)
+        polygon([(bx - 34, 272), (bx + sgn * 18, 140), (bx + 44, 250)], PINK)
+    # head
+    ellipse(443, 356, 238, 212, INK)
+    ellipse(443, 356, 230, 204, FUR)
+    # cream cheeks + muzzle (shiba urajiro)
+    ellipse(443, 452, 176, 128, FUR_L)
+    ellipse(330, 420, 84, 96, FUR_L)
+    ellipse(556, 420, 84, 96, FUR_L)
+    ellipse(443, 300, 120, 92, FUR)             # restore orange forehead
+    # small teal bandana knot between the ears
+    arc(443, 196, 150, 66, 205, 335, 30, TEAL)
+    circle(443, 150, 17, TEAL_D)
+    # concentrated brows, angled down toward the cup (right)
+    line(300, 322, 382, 344, 17, INK)
+    line(586, 322, 504, 344, 17, INK)
+    # eyes locked down-right on the pour
+    for ex in (348, 538):
+        ellipse(ex + 9, 398, 32, 38, INK)
+        ellipse(ex + 20, 412, 11, 14, WHITE)
+        circle(ex + 24, 392, 6, WHITE)
+    # round barista glasses
+    for ex in (348, 538):
+        arc(ex, 386, 58, 58, 0, 360, 9, INK)
+    line(406, 378, 480, 378, 9, INK)
+    line(290, 372, 238, 352, 9, INK)
+    line(596, 372, 648, 352, 9, INK)
+    # blush
+    ellipse(292, 470, 42, 24, PINK, 170)
+    ellipse(594, 470, 42, 24, PINK, 170)
+    # nose + mouth + tongue tip of concentration
+    ellipse(468, 496, 86, 58, (255, 240, 214))
+    ellipse(470, 478, 40, 29, INK)
+    ellipse(456, 468, 13, 8, (150, 120, 110))
+    line(470, 507, 470, 528, 8, INK)
+    arc(438, 516, 32, 22, 15, 150, 8, INK)
+    arc(502, 516, 32, 22, 30, 165, 8, INK)
+    ellipse(516, 548, 24, 17, PINK)             # tongue tip
+    line(516, 534, 516, 560, 5, (214, 110, 110))
+    # the single joke: a foam bubble balanced on the nose
+    circle(508, 462, 19, WHITE, 235)
+    arc(508, 462, 19, 19, 0, 360, 5, (170, 205, 220))
+    circle(501, 455, 6, WHITE)
+    circle(530, 440, 9, WHITE, 200)
+    # one bead of effort by the ear
+    polygon([(664, 268), (642, 312), (686, 312)], (120, 196, 232))
+    circle(664, 312, 22, (120, 196, 232))
+    circle(656, 306, 7, WHITE)
 
 
 def draw_counter():
-    polygon([(0, 836), (SIZE, 836), (SIZE, 884), (0, 884)], WOOD_TOP)
-    fill_rect(0, 836, SIZE, 9, (160, 108, 66))
-    fill_rect(0, 884, SIZE, SIZE - 884, WOOD_FRONT)
-    for x in range(72, SIZE, 144):
-        fill_rect(x, 902, 9, SIZE - 930, WOOD_DARK, 170)
-    fill_rect(0, 884, SIZE, 8, WOOD_DARK, 190)
+    rect(0, 884, W, 140, WOOD)
+    rect(0, 884, W, 18, WOOD_D)
+    for y in (932, 976):
+        rect(0, y, W, 6, WOOD_D, 120)
+    # scattered coffee beans
+    for x, y, a in ((120, 950, 30), (190, 982, -20), (920, 962, 15),
+                    (852, 996, -35), (300, 968, 10)):
+        ellipse(x, y, 20, 14, COFFEE_D)
+        arc(x, y, 15, 9, a, a + 180, 5, COFFEE)
 
 
-def draw_owl():
-    """The night-shift regular, perched on the sill with a tiny cup."""
-    ellipse(902, 532, 66, 14, SHADOW, 90)
-    polygon([(862, 392), (880, 348), (896, 392)], OWL_DARK)   # ear tufts
-    polygon([(914, 392), (930, 348), (946, 392)], OWL_DARK)
-    ellipse(904, 462, 58, 74, OWL_BROWN)
-    ellipse(904, 492, 40, 48, OWL_BELLY)
-    for dy in (468, 492, 516):
-        arc(904, dy, 26, 14, 20, 160, 6, OWL_DARK, 150)
-    ellipse(880, 428, 27, 30, OWL_BELLY)            # face discs
-    ellipse(928, 428, 27, 30, OWL_BELLY)
-    for cx in (880, 928):                            # huge hopeful eyes
-        circle(cx, 430, 17, WHITE)
-        circle(cx - 5, 436, 10, INK)
-        circle(cx - 8, 431, 4, WHITE)
-    polygon([(896, 448), (912, 448), (904, 462)], AMBER)      # beak
-    ellipse(850, 478, 20, 44, OWL_DARK)              # wings
-    ellipse(958, 478, 20, 44, OWL_DARK)
-    # Tiny empty cup held out, waiting.
-    polygon([(786, 488), (834, 488), (826, 526), (794, 526)], CUP_BLUE)
-    ellipse(810, 488, 24, 7, WHITE)
-    ellipse(810, 488, 18, 5, COFFEE_DARK)
-    arc(838, 507, 12, 13, -75, 75, 6, CUP_BLUE)
-    line(858, 498, 832, 508, 16, OWL_DARK)
-    for dx in (-22, 22):                             # feet on the sill
-        line(904 + dx, 528, 904 + dx, 540, 8, AMBER)
+def draw_cup():
+    cx, rim = 692, 736
+    # saucer
+    ellipse(cx, 918, 262, 42, INK)
+    ellipse(cx, 912, 254, 38, TEAL_D)
+    ellipse(cx, 908, 210, 28, TEAL)
+    # handle
+    arc(cx + 218, 822, 74, 66, -78, 78, 40, INK)
+    arc(cx + 218, 822, 74, 66, -78, 78, 28, CREAM)
+    # oversized ceramic body
+    polygon([(cx - 228, rim), (cx + 228, rim), (cx + 188, 896),
+             (cx + 120, 922), (cx - 120, 922), (cx - 188, 896)], INK)
+    polygon([(cx - 218, rim), (cx + 218, rim), (cx + 180, 890),
+             (cx + 114, 914), (cx - 114, 914), (cx - 180, 890)], CREAM)
+    polygon([(cx - 206, 812), (cx + 206, 812), (cx + 196, 856),
+             (cx - 196, 856)], TEAL)            # cafe band
+    paw(cx, 834, 1.15, FOAM)
+    # rim + coffee surface
+    ellipse(cx, rim, 228, 64, INK)
+    ellipse(cx, rim, 218, 57, CREAM)
+    ellipse(cx, rim, 202, 50, COFFEE)
+    ellipse(cx, rim, 202, 50, COFFEE_D, 90)
+    # the latte art: one bold cream heart, nested heart, side dots
+    heart_flat(cx, rim + 4, 108, 46, FOAM)
+    heart_flat(cx, rim + 4, 58, 25, COFFEE)
+    heart_flat(cx, rim + 4, 30, 13, FOAM)
+    for dx in (-152, 152):
+        circle(cx + dx, rim + 2, 13, FOAM)
+        circle(cx + dx, rim + 2, 6, COFFEE)
+    # foam ripple where the stream lands
+    arc(cx, rim + 2, 30, 10, 0, 360, 6, FOAM, 220)
+    sparkle(cx - 168, rim - 66, 20, GOLD)
+    sparkle(cx + 186, rim - 44, 16, GOLD)
 
 
 def draw_pour():
-    # Left paw steadying on the counter.
-    line(262, 700, 226, 806, 54, ORANGE)
-    ellipse(222, 826, 64, 34, ORANGE)
-    ellipse(222, 836, 60, 26, CREAM_FUR)
-    for dx in (-32, 0, 32):
-        line(222 + dx, 818, 222 + dx, 842, 6, ORANGE_DARK)
-
-    # Right arm reaching out: one tapered shape, cream rolled sleeve
-    # at the shoulder, orange forearm running to the pitcher paw.
-    polygon([(436, 612), (560, 540), (700, 506), (716, 566),
-             (576, 618), (470, 688)], ORANGE)
-    polygon([(436, 612), (516, 562), (556, 622), (470, 688)], SHIRT)
-    ellipse(492, 628, 52, 44, SHIRT)
-    polygon([(500, 574), (516, 562), (556, 622), (540, 634)], TEAL)
-
-    # Saucer and shadow under the big cup.
-    ellipse(712, 918, 246, 40, SHADOW, 110)
-    ellipse(712, 902, 238, 44, WHITE)
-    ellipse(712, 894, 182, 32, (226, 220, 232))
-
-    # Deep-blue ceramic cup in the foreground.
-    arc(878, 772, 58, 64, -78, 78, 34, CUP_BLUE_DARK)
-    arc(878, 772, 58, 64, -78, 78, 20, CUP_BLUE)
-    polygon([(540, 676), (884, 676), (838, 878), (586, 878)], CUP_BLUE)
-    ellipse(712, 878, 126, 24, CUP_BLUE_DARK)
-    polygon([(540, 676), (612, 676), (618, 878), (586, 878)],
-             CUP_BLUE_LIGHT, 160)                   # glossy stripe
-    polygon([(806, 676), (884, 676), (838, 878), (790, 878)],
-             CUP_BLUE_DARK, 120)                    # side shade
-    # Gold crescent emblem on the cup body.
-    circle(694, 792, 44, MOON)
-    circle(720, 778, 40, CUP_BLUE)
-    sparkle(758, 758, 17, STAR)
-    sparkle(742, 826, 11, STAR, 220)
-
-    # Coffee surface from a slight top angle.
-    ellipse(712, 676, 174, 52, WHITE)
-    ellipse(712, 676, 160, 46, COFFEE_DARK)
-    ellipse(712, 676, 146, 41, CREMA)
-    ellipse(712, 678, 130, 35, COFFEE)
-    # The latte art: a cream crescent moon with stars.
-    ellipse(668, 680, 64, 24, CREAM_FUR)
-    ellipse(694, 672, 56, 21, COFFEE)
-    sparkle(756, 668, 15, CREAM_FUR)
-    sparkle(790, 686, 11, CREAM_FUR)
-    sparkle(726, 694, 9, CREAM_FUR, 230)
-    circle(636, 664, 5, CREAM_FUR, 200)
-
-    # Steel pitcher, tilted, spout aimed at the crescent's tip.
-    polygon([(616, 512), (676, 462), (776, 500), (742, 610),
-             (652, 594)], STEEL)
-    polygon([(616, 512), (676, 462), (702, 474), (660, 598),
-             (652, 594)], STEEL_LIGHT)
-    polygon([(616, 512), (582, 556), (636, 572)], STEEL_DARK)  # spout
-    ellipse(726, 484, 54, 19, STEEL_DARK)
-    ellipse(726, 482, 44, 14, WHITE)
-    arc(770, 546, 34, 46, -70, 80, 16, STEEL_DARK)
-    ellipse(752, 540, 46, 42, ORANGE)                # gripping paw
-    ellipse(760, 553, 35, 29, CREAM_FUR)
-    for dx in (-19, 4, 27):
-        line(752 + dx, 520, 752 + dx, 546, 6, ORANGE_DARK)
-
-    # Thin white stream landing on the crescent.
-    polygon([(606, 562), (622, 558), (656, 656), (642, 658)], WHITE)
-    line(614, 562, 649, 654, 7, WHITE)
-    ellipse(650, 660, 19, 6, WHITE, 220)
-    for dx, dy in ((-30, -8), (30, -6), (-14, -18), (20, -19)):
-        circle(650 + dx, 660 + dy, 4, WHITE, 220)
-
-    # Steam curls, one drifting toward the owl.
-    bezier((586, 628), (562, 582), (612, 556), (590, 508),
-           7, WHITE, 95)
-    bezier((836, 628), (864, 586), (824, 558), (850, 516),
-           7, WHITE, 85)
-    sparkle(588, 478, 12, STAR, 200)
-    sparkle(866, 480, 10, STAR, 180)
+    # right arm reaching out, paw gripping the pitcher
+    line(596, 660, 706, 566, 96, INK)
+    line(596, 660, 706, 566, 82, FUR)
+    # left arm, paw planted formally on the counter
+    line(330, 700, 282, 852, 92, INK)
+    line(330, 700, 282, 852, 78, FUR)
+    ellipse(274, 870, 58, 34, INK)
+    ellipse(274, 866, 52, 29, FUR_L)
+    for dx in (-30, 0, 30):
+        line(274 + dx, 846, 274 + dx, 864, 6, FUR_D)
+    # steel milk pitcher, tilted, spout low-left over the cup
+    arc(788, 548, 52, 58, -70, 110, 30, INK)    # handle
+    arc(788, 548, 52, 58, -70, 110, 19, STEEL_D)
+    polygon([(596, 588), (648, 512), (790, 478), (812, 606),
+             (760, 668), (656, 656)], INK)
+    polygon([(608, 584), (656, 522), (782, 490), (800, 600),
+             (754, 654), (662, 644)], STEEL)
+    polygon([(656, 522), (782, 490), (790, 540), (664, 574)], STEEL_D, 130)
+    ellipse(720, 506, 66, 20, FOAM)             # milk surface
+    polygon([(596, 588), (648, 512), (668, 560), (626, 612)], STEEL_D)  # spout
+    ellipse(724, 640, 52, 36, INK)              # gripping paw
+    ellipse(724, 636, 46, 31, FUR)
+    ellipse(724, 644, 30, 19, FUR_L)
+    for dx in (-26, 0, 26):
+        line(724 + dx, 618, 724 + dx, 636, 6, FUR_D)
+    # the pour: one thick, unmistakable stream into the heart
+    bezier((612, 606), (636, 664), (664, 700), (692, 734), 25, (196, 220, 232))
+    bezier((612, 606), (636, 664), (664, 700), (692, 734), 16, FOAM)
+    circle(692, 736, 13, FOAM)
+    # steam curls either side of the stream
+    bezier((512, 706), (484, 664), (524, 640), (498, 600), 14, WHITE, 180)
+    bezier((856, 696), (896, 636), (832, 592), (868, 524), 15, WHITE, 190)
 
 
-# -------------------------------------------------------------------- output
+# ------------------------------------------------------------------ output
 def downsample():
-    out = bytearray(SIZE * SIZE * 3)
-    src = pixels
-    row = W * 3
-    o = 0
-    for y in range(SIZE):
-        base = (2 * y) * row
-        for x in range(SIZE):
-            i = base + 6 * x
-            j = i + row
-            out[o] = (src[i] + src[i + 3] + src[j] + src[j + 3]) >> 2
-            out[o + 1] = (src[i + 1] + src[i + 4]
-                          + src[j + 1] + src[j + 4]) >> 2
-            out[o + 2] = (src[i + 2] + src[i + 5]
-                          + src[j + 2] + src[j + 5]) >> 2
-            o += 3
+    out = bytearray(W * H * 3)
+    for y in range(H):
+        for x in range(W):
+            i = (y * W + x) * 3
+            for c in range(3):
+                s = 0
+                for dy in range(SS):
+                    row = ((y * SS + dy) * SW + x * SS) * 3 + c
+                    for dx in range(SS):
+                        s += buf[row + dx * 3]
+                out[i + c] = s // (SS * SS)
     return bytes(out)
 
 
 def write_png(path, rgb):
     def chunk(tag, data):
-        return (struct.pack(">I", len(data)) + tag + data
-                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
-
-    raw = bytearray()
-    stride = SIZE * 3
-    for y in range(SIZE):
-        raw.append(0)
-        raw += rgb[y * stride:(y + 1) * stride]
+        c = struct.pack(">I", len(data)) + tag + data
+        return c + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    raw = b"".join(b"\x00" + rgb[y * W * 3:(y + 1) * W * 3] for y in range(H))
     png = (b"\x89PNG\r\n\x1a\n"
-           + chunk(b"IHDR", struct.pack(">IIBBBBB", SIZE, SIZE,
-                                        8, 2, 0, 0, 0))
-           + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(raw, 9))
            + chunk(b"IEND", b""))
-    parent = os.path.dirname(os.path.abspath(path))
-    os.makedirs(parent, exist_ok=True)
-    with open(path, "wb") as fh:
-        fh.write(png)
+    with open(path, "wb") as f:
+        f.write(png)
 
 
 def main():
-    out_path = sys.argv[1] if len(sys.argv) > 1 else "/output/entry.png"
     draw_background()
-    draw_shiba()
+    draw_tail_and_body()
+    draw_head()
     draw_counter()
-    draw_owl()
+    draw_cup()
     draw_pour()
-    write_png(out_path, downsample())
-    print("wrote", out_path)
+    out = sys.argv[1] if len(sys.argv) > 1 else "/output/entry.png"
+    folder = os.path.dirname(out)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    write_png(out, downsample())
+    print("wrote", out)
 
 
 if __name__ == "__main__":
